@@ -43,3 +43,6 @@ next-env.d.ts
 
 # admin uploaded images
 /uploads
+
+# database backups (customer data) — never commit
+*.archive.gz
