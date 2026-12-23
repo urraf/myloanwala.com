@@ -95,19 +95,32 @@ The scheduler runs **inside the app** (`src/instrumentation.ts` → `src/lib/sch
 Uploaded images are stored in MongoDB and AI blog photos are linked from a CDN, so nothing is lost when Render redeploys.
 Use the **Starter** plan (always on) — the free plan sleeps after 15 minutes, which pauses the hourly AI blog automation and makes the first visit slow.
 
-## Deploy on Hostinger VPS (Ubuntu)
+## Deploy on Hostinger VPS (Ubuntu) — server 191.215.52.230
 
-This app shares one VPS with Life of KittuKun. The full step-by-step guide and scripts are in the
-`hostinger-deploy` folder inside the Life of KittuKun project (`../youtber porftolio and blog /hostinger-deploy/README.md`, git-ignored there): Caddy (automatic HTTPS for
-myloanwala.com + besthomeloanindia.com), PM2 (`ecosystem.config.js`, port 3000) and one-command releases.
+Since 24 Dec 2026 the app runs on the KVM 1 VPS **191.215.52.230**, next to Asli Attar (asliattar.com, port 4200)
+and Virtual Trading (port 8010). It only adds its own pieces and never touches theirs:
+
+| Piece | Where |
+|---|---|
+| App code + `.env.production` (secrets, `600`) | `/var/www/myloanwala/app`, owned by system user `myloanwala` |
+| Service (auto-restart, starts on boot) | `systemctl status myloanwala` · logs: `journalctl -u myloanwala -f` · listens on `127.0.0.1:3000` |
+| HTTPS + domains (Caddy) | `/etc/caddy/myloanwala.caddy`, imported by the last line of `/etc/caddy/Caddyfile` |
+| Database | MongoDB Atlas (`MONGODB_URI` in `.env.production`) |
+
+Main addresses: `https://myloanwala.com` and `https://www.besthomeloanindia.com` (the other two redirect).
+DNS: `A` records `@` and `www` of both domains → `191.215.52.230`. Don't touch `MX`/`TXT` records (email).
+
+**Release new code** (from this folder on your Mac):
 
 ```bash
-cd "../youtber porftolio and blog /hostinger-deploy"
-./deploy.sh env myloanwala   # upload .env.production
-./deploy.sh myloanwala       # build on the server and switch over (old version stays live if it fails)
+rsync -az --exclude node_modules --exclude .next --exclude .git --exclude '.env*' ./ root@191.215.52.230:/var/www/myloanwala/app/
+ssh root@191.215.52.230 'cd /var/www/myloanwala/app && chown -R myloanwala: . && sudo -u myloanwala -H bash -c "npm ci --no-audit --no-fund && NODE_OPTIONS=--max-old-space-size=1536 nice -n 15 npm run build" && systemctl restart myloanwala'
 ```
 
-**Logs:** `pm2 logs myloanwala`. If SMTP isn't set up yet, the admin password-reset OTP is printed here.
+Change a secret: `scp .env.production root@191.215.52.230:/var/www/myloanwala/app/` → run the release command again
+(`NEXT_PUBLIC_*` values are baked in at build time). The build runs at low priority so Asli Attar stays fast.
+After editing `/etc/caddy/myloanwala.caddy`: `caddy validate --config /etc/caddy/Caddyfile && systemctl reload caddy`
+(if Caddy can't reload it keeps the old config, so the other sites stay up).
 
 ### Admin forgot password
 On `/admin` click **Forgot Password? Reset with OTP** (also in Admin → Account). Enter the admin email + captcha → a 6-digit OTP is emailed (valid 10 min, 5 attempts) → enter OTP + new password.
